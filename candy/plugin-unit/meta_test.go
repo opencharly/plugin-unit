@@ -9,7 +9,7 @@ import (
 )
 
 // The release a plugin advertises over Describe is DERIVED (sdk version.go), never a hand-kept
-// literal; this test is red against any code that still returns one.
+// literal; a plugin returning a literal fails this test.
 func TestDescribeAdvertisesTheDerivedRelease(t *testing.T) {
 	caps, err := NewMeta().Describe(context.Background(), &pb.Empty{})
 	if err != nil {
@@ -18,7 +18,7 @@ func TestDescribeAdvertisesTheDerivedRelease(t *testing.T) {
 	got := caps.GetCalver()
 	t.Logf("advertised=%q", got)
 	if got == "2026.240.1900" {
-		t.Fatalf("Describe advertises the retired literal %q", got)
+		t.Fatalf("Describe advertises a literal %q", got)
 	}
 	want := sdk.PluginVersion
 	if want == "" {
