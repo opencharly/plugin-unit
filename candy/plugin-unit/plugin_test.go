@@ -60,6 +60,9 @@ func (c *fakeCC) Box() string                                               { re
 func (c *fakeCC) Instance() string                                          { return "" }
 func (c *fakeCC) Distros() []string                                         { return nil }
 func (c *fakeCC) AddBackground(int)                                         {}
+func (c *fakeCC) InvokeProvider(context.Context, string, string, string, []byte, []byte) ([]byte, error) {
+	return nil, nil
+}
 
 func cc(replies map[string]reply) (*fakeCC, *fakeExec) {
 	e := &fakeExec{replies: replies}

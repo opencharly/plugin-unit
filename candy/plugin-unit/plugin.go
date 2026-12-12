@@ -36,9 +36,10 @@ func NewCheckVerb() kit.CheckVerbProvider { return verb{} }
 
 // NewMeta advertises verb:unit (plugin_input #UnitInput) + the embedded CUE schema.
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta("2026.240.1900",
+	return sdk.NewMeta(
 		[]sdk.ProvidedCapability{{Class: "verb", Word: "unit", InputDef: "#UnitInput", Primary: "unit"}},
-		schemaFS)
+		schemaFS,
+	)
 }
 
 type verb struct{}
