@@ -1,10 +1,10 @@
 module github.com/opencharly/plugin-unit/candy/plugin-unit
 
-go 1.26.8
+go 1.27.5
 
 require (
-	github.com/opencharly/sdk v0.2026341.1353
-	github.com/opencharly/spec v0.2026341.918
+	github.com/opencharly/sdk v0.2026347.743
+	github.com/opencharly/spec v0.2026347.440
 )
 
 require (
