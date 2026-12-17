@@ -9,7 +9,7 @@ The `unit:` verb owns a systemd unit **file** that has no cross-init analogue: a
 OpenRC alike. A socket or a slice has nothing to render on the other two, so
 candies used to hand-roll them as `write:` + `command: systemctl daemon-reload &&
 systemctl enable` — the manual `systemctl` against a charly-managed resource that
-R4 forbids. This verb owns that instead: one step writes, reloads, enables, and
+the rulebook forbids (C5: a manual infrastructure command where a `charly` verb belongs). This verb owns that instead: one step writes, reloads, enables, and
 can be **asserted**. The init is a field, not a reserved word — hence `unit`, not
 `systemd_unit`.
 
@@ -52,7 +52,8 @@ Then author the verb in a plan:
 
 ## Layout
 
-- `candy/plugin-unit/` — the plugin module: `plugin.go` (the verb +
+- `candy/plugin-unit/` — the plugin module: `charly.yml` (the candy entity: its
+  `plugin:` block and plan check), `plugin.go` (the verb +
   `NewCheckVerb()`/`NewMeta()`), `schema/unit.cue` (the self-contained
   `#UnitInput`), `params/cue_types_gen.go`.
 - `charly.yml` — the root project manifest (`discover: candy`).
