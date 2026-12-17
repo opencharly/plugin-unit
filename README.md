@@ -54,7 +54,7 @@ Then author the verb in a plan:
 
 - `candy/plugin-unit/` — the plugin module: `plugin.go` (the verb +
   `NewCheckVerb()`/`NewMeta()`), `schema/unit.cue` (the self-contained
-  `#UnitInput`), `params/cue_types_gen.go`, `cmd/serve/main.go`.
+  `#UnitInput`), `params/cue_types_gen.go`.
 - `charly.yml` — the root project manifest (`discover: candy`).
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 

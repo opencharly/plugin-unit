@@ -22,7 +22,6 @@ import (
 	"github.com/opencharly/plugin-unit/candy/plugin-unit/params"
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/kit"
-	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/shellquote"
 	"github.com/opencharly/spec/spec"
 )
@@ -35,9 +34,9 @@ var schemaFS embed.FS
 func NewCheckVerb() kit.CheckVerbProvider { return verb{} }
 
 // NewMeta advertises verb:unit (plugin_input #UnitInput) + the embedded CUE schema.
-func NewMeta() pb.PluginMetaServer {
+func NewMeta() *sdk.Meta {
 	return sdk.NewMeta(
-		[]sdk.ProvidedCapability{{Class: "verb", Word: "unit", InputDef: "#UnitInput", Primary: "unit"}},
+		[]sdk.ProvidedCapability{{Class: "verb", Word: "unit", InputDef: "#UnitInput"}},
 		schemaFS,
 	)
 }
@@ -83,11 +82,12 @@ func probeName(in *params.UnitInput) string {
 
 // RunVerb (do:assert) probes the unit through systemctl. It asserts existence always,
 // and enabled/active only when the step declares them.
-func (verb) RunVerb(ctx context.Context, cc kit.CheckContext, op *spec.Op) kit.Result {
+func (verb) RunVerb(ctx context.Context, cc kit.CheckContext, step *spec.Step) spec.CheckOutput {
 	var in params.UnitInput
-	kit.DecodeInput(op.PluginInput, &in)
+	fields, _ := step.Input.(map[string]any)
+	kit.DecodeInput(fields, &in)
 	if in.Unit == "" {
-		return kit.Fail("unit: no unit name")
+		return kit.Failf("unit: no unit name")
 	}
 	sc, name := systemctl(&in), probeName(&in)
 
@@ -130,16 +130,17 @@ func (verb) RunVerb(ctx context.Context, cc kit.CheckContext, op *spec.Op) kit.R
 			return kit.Failf("unit %s active=%v, want %v", name, active, *in.Active)
 		}
 	}
-	return kit.Passf("unit %s installed", name)
+	return kit.Observe(fmt.Sprintf("unit %s installed", name))
 }
 
 // RenderProvisionScript (do:act) installs the unit: write → daemon-reload → enable.
 //
 // ok is false when the step declares no content: a probe-only step has nothing to
 // provision, and rendering an empty script would make `charly` believe it acted.
-func (verb) RenderProvisionScript(op *spec.Op, _ []string) (string, bool) {
+func (verb) RenderProvisionScript(step *spec.Step, _ []string) (string, bool) {
 	var in params.UnitInput
-	kit.DecodeInput(op.PluginInput, &in)
+	fields, _ := step.Input.(map[string]any)
+	kit.DecodeInput(fields, &in)
 	if in.Unit == "" || in.Content == "" {
 		return "", false
 	}
