@@ -69,11 +69,13 @@ func cc(replies map[string]reply) (*fakeCC, *fakeExec) {
 	return &fakeCC{exec: e}, e
 }
 
-func run(t *testing.T, in map[string]any, replies map[string]reply) (kit.Result, *fakeExec) {
+func run(t *testing.T, in map[string]any, replies map[string]reply) (spec.CheckOutput, *fakeExec) {
 	t.Helper()
 	c, e := cc(replies)
-	return verb{}.RunVerb(context.Background(), c, &spec.Op{PluginInput: in}), e
+	return verb{}.RunVerb(context.Background(), c, &spec.Step{Input: in}), e
 }
+
+func failed(res spec.CheckOutput) bool { return res.ExitStatus != 0 || res.Stderr != "" }
 
 // Existence is probed with `systemctl cat`, not a file test. A unit written to a
 // directory this manager does not read exists on disk and is still not a unit — the
@@ -81,7 +83,7 @@ func run(t *testing.T, in map[string]any, replies map[string]reply) (kit.Result,
 func TestUnitVerb_ExistenceUsesSystemctlCat(t *testing.T) {
 	res, e := run(t, map[string]any{"unit": "cstream-broker.socket"},
 		map[string]reply{"systemctl cat": {"# /etc/systemd/system/cstream-broker.socket\n", 0}})
-	if res.Status != kit.StatusPass {
+	if failed(res) {
 		t.Errorf("expected pass, got %+v", res)
 	}
 	if !e.ran("systemctl cat") {
@@ -90,11 +92,11 @@ func TestUnitVerb_ExistenceUsesSystemctlCat(t *testing.T) {
 
 	res, _ = run(t, map[string]any{"unit": "missing.socket"},
 		map[string]reply{"systemctl cat": {"", 1}})
-	if res.Status != kit.StatusFail {
+	if !failed(res) {
 		t.Errorf("an unknown unit passed: %+v", res)
 	}
-	if !strings.Contains(res.Message, "does not read") {
-		t.Errorf("the failure does not name the likely cause: %q", res.Message)
+	if !strings.Contains(res.Stderr, "does not read") {
+		t.Errorf("the failure does not name the likely cause: %q", res.Stderr)
 	}
 }
 
@@ -111,24 +113,24 @@ func TestUnitVerb_UnsetFieldsAreNotProbed(t *testing.T) {
 
 func TestUnitVerb_EnabledAndActive(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		in     map[string]any
-		rep    map[string]reply
-		status kit.Status
+		name string
+		in   map[string]any
+		rep  map[string]reply
+		pass bool
 	}{
 		{"enabled and wanted", map[string]any{"unit": "a.socket", "enable": true},
-			map[string]reply{"systemctl cat": {"x", 0}, "is-enabled": {"enabled", 0}}, kit.StatusPass},
+			map[string]reply{"systemctl cat": {"x", 0}, "is-enabled": {"enabled", 0}}, true},
 		{"disabled but wanted", map[string]any{"unit": "a.socket", "enable": true},
-			map[string]reply{"systemctl cat": {"x", 0}, "is-enabled": {"disabled", 1}}, kit.StatusFail},
+			map[string]reply{"systemctl cat": {"x", 0}, "is-enabled": {"disabled", 1}}, false},
 		{"active and wanted", map[string]any{"unit": "a.socket", "active": true},
-			map[string]reply{"systemctl cat": {"x", 0}, "is-active": {"active", 0}}, kit.StatusPass},
+			map[string]reply{"systemctl cat": {"x", 0}, "is-active": {"active", 0}}, true},
 		{"inactive but wanted", map[string]any{"unit": "a.socket", "active": true},
-			map[string]reply{"systemctl cat": {"x", 0}, "is-active": {"inactive", 3}}, kit.StatusFail},
+			map[string]reply{"systemctl cat": {"x", 0}, "is-active": {"inactive", 3}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res, _ := run(t, tc.in, tc.rep)
-			if res.Status != tc.status {
-				t.Errorf("status = %v, want %v (%s)", res.Status, tc.status, res.Message)
+			if failed(res) == tc.pass {
+				t.Errorf("failed = %v, want pass = %v (%s)", failed(res), tc.pass, res.Stderr)
 			}
 		})
 	}
@@ -143,7 +145,7 @@ func TestUnitVerb_DropInProbesItsTarget(t *testing.T) {
 		map[string]any{"unit": "50-cstream.conf", "drop_in_for": "user-.slice"},
 		map[string]reply{"systemctl cat": {
 			"# /usr/lib/systemd/system/user-.slice\n# /etc/systemd/system/user-.slice.d/50-cstream.conf\n", 0}})
-	if res.Status != kit.StatusPass {
+	if failed(res) {
 		t.Errorf("expected pass, got %+v", res)
 	}
 	if !e.ran("user-.slice") || e.ran("cat '50-cstream.conf'") {
@@ -154,11 +156,11 @@ func TestUnitVerb_DropInProbesItsTarget(t *testing.T) {
 	res, _ = run(t,
 		map[string]any{"unit": "50-cstream.conf", "drop_in_for": "user-.slice"},
 		map[string]reply{"systemctl cat": {"# /usr/lib/systemd/system/user-.slice\n", 0}})
-	if res.Status != kit.StatusFail {
+	if !failed(res) {
 		t.Errorf("an unapplied drop-in passed: %+v", res)
 	}
-	if !strings.Contains(res.Message, "not applied") {
-		t.Errorf("the failure does not say the fragment is unapplied: %q", res.Message)
+	if !strings.Contains(res.Stderr, "not applied") {
+		t.Errorf("the failure does not say the fragment is unapplied: %q", res.Stderr)
 	}
 }
 
@@ -166,7 +168,7 @@ func TestUnitVerb_DropInProbesItsTarget(t *testing.T) {
 // installs split the write from the reload, so a failure between them leaves a unit on
 // disk the manager has never read.
 func TestUnitVerb_ActInstallsInOneStep(t *testing.T) {
-	script, ok := verb{}.RenderProvisionScript(&spec.Op{PluginInput: map[string]any{
+	script, ok := verb{}.RenderProvisionScript(&spec.Step{Input: map[string]any{
 		"unit": "cstream-broker.socket", "enable": true,
 		"content": "[Unit]\nDescription=x\n[Socket]\nListenStream=/run/cstream/broker.sock\n",
 	}}, nil)
@@ -198,8 +200,8 @@ func TestUnitVerb_ActInstallsInOneStep(t *testing.T) {
 // A probe-only step has nothing to provision. Rendering an empty script would make
 // charly believe it acted.
 func TestUnitVerb_ActDeclinesWithoutContent(t *testing.T) {
-	_, ok := verb{}.RenderProvisionScript(&spec.Op{
-		PluginInput: map[string]any{"unit": "a.socket", "enable": true}}, nil)
+	_, ok := verb{}.RenderProvisionScript(&spec.Step{
+		Input: map[string]any{"unit": "a.socket", "enable": true}}, nil)
 	if ok {
 		t.Error("act accepted a step with no content")
 	}
@@ -208,7 +210,7 @@ func TestUnitVerb_ActDeclinesWithoutContent(t *testing.T) {
 // Scope is a FIELD, never a branch on an init name — the reason this verb is `unit` and
 // not `systemd_unit`.
 func TestUnitVerb_UserScope(t *testing.T) {
-	script, _ := verb{}.RenderProvisionScript(&spec.Op{PluginInput: map[string]any{
+	script, _ := verb{}.RenderProvisionScript(&spec.Step{Input: map[string]any{
 		"unit": "cstream-session.target", "scope": "user", "enable": true, "content": "[Unit]\n",
 	}}, nil)
 	if !strings.Contains(script, "systemctl --user daemon-reload") {
@@ -221,7 +223,7 @@ func TestUnitVerb_UserScope(t *testing.T) {
 
 // A drop-in lands under its target's .d directory, not beside it.
 func TestUnitVerb_ActDropInPath(t *testing.T) {
-	script, _ := verb{}.RenderProvisionScript(&spec.Op{PluginInput: map[string]any{
+	script, _ := verb{}.RenderProvisionScript(&spec.Step{Input: map[string]any{
 		"unit": "50-cstream.conf", "drop_in_for": "user-.slice", "content": "[Slice]\n",
 	}}, nil)
 	if !strings.Contains(script, "'/etc/systemd/system/user-.slice.d'") {

@@ -17,8 +17,6 @@ plugin-unit:
             source: github.com/opencharly/plugin-unit/candy/plugin-unit
             providers:
                 - verb:unit
-            primary:
-                unit: unit
         plan:
             - check: the unit verb dispatches through the provider registry and probes a unit systemd itself always defines
               id: unit-verb-dispatches
